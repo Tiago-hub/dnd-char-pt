@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ character.name }} - Ficha{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center">
+    <h2>{{ character.name }}</h2>
+    <div>
+        <a href="{{ url_for('edit_character', id=character.id) }}" class="btn btn-warning">Editar</a>
+        <a href="{{ url_for('character_pdf', id=character.id) }}" class="btn btn-primary" target="_blank">Exportar PDF</a>
+        <form action="{{ url_for('delete_character', id=character.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir este personagem?');">
+            <button class="btn btn-danger">Excluir</button>
+        </form>
+    </div>
+</div>
+<hr>
+<div class="row">
+    <div class="col-md-6">
+        <div class="card bg-secondary mb-3">
+            <div class="card-header">Informações Básicas</div>
+            <div class="card-body">
+                <p><strong>Raça:</strong> {{ character.race }}{% if character.subrace %} ({{ character.subrace }}){% endif %}</p>
+                <p><strong>Classe:</strong> {{ character.class_name }} | <strong>Nível:</strong> {{ character.level }}</p>
+                {% if character.subclass %}<p><strong>Subclasse:</strong> {{ character.subclass }}</p>{% endif %}
+                <p><strong>Antecedente:</strong> {{ character.background }}</p>
+                <p><strong>Alinhamento:</strong> {{ character.alignment }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card bg-secondary mb-3">
+            <div class="card-header">Combate</div>
+            <div class="card-body">
+                <p><strong>PV Máximo:</strong> {{ character.max_hp }}</p>
+                <p><strong>Classe de Armadura:</strong> {{ character.armor_class }}</p>
+                <p><strong>Deslocamento:</strong> {{ character.speed }} pés</p>
+                <p><strong>Iniciativa:</strong> {{ character.get_modifier(character.dexterity) }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card bg-secondary mb-3">
+    <div class="card-header">Atributos</div>
+    <div class="card-body">
+        <div class="row">
+            {% set attrs = [('Força', character.strength), ('Destreza', character.dexterity), ('Constituição', character.constitution), ('Inteligência', character.intelligence), ('Sabedoria', character.wisdom), ('Carisma', character.charisma)] %}
+            {% for name, val in attrs %}
+            <div class="col-4 col-md-2 text-center mb-2">
+                <strong>{{ name }}</strong><br>
+                <span class="badge bg-primary fs-5">{{ val }}</span><br>
+                <small>{{ '+' if character.get_modifier(val) >= 0 else '' }}{{ character.get_modifier(val) }}</small>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card bg-secondary mb-3">
+            <div class="card-header">Perícias Proficientes</div>
+            <div class="card-body">
+                {% set skills = character.get_skills() %}
+                {% if skills %}
+                <ul>
+                    {% for skill in skills %}
+                    <li>{{ skill }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p>Nenhuma perícia selecionada.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card bg-secondary mb-3">
+            <div class="card-header">Características</div>
+            <div class="card-body">
+                {% set features = character.get_features() %}
+                {% if features %}
+                <ul>
+                    {% for feat in features %}
+                    <li>{{ feat }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p>Nenhuma característica.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card bg-secondary mb-3">
+            <div class="card-header">Equipamento</div>
+            <div class="card-body">
+                {% if character.equipment.strip() %}
+                <pre class="text-light">{{ character.equipment }}</pre>
+                {% else %}
+                <p>Nenhum equipamento.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card bg-secondary mb-3">
+            <div class="card-header">Magias</div>
+            <div class="card-body">
+                {% if character.spells.strip() %}
+                <ul>
+                    {% for spell in character.spells.split('\n') %}
+                        {% if spell.strip() %}
+                        <li>{{ spell.strip() }}</li>
+                        {% endif %}
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p>Nenhuma magia.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card bg-secondary mb-3">
+    <div class="card-header">Personalidade</div>
+    <div class="card-body">
+        <p><strong>Traços:</strong> {{ character.personality_traits or '-' }}</p>
+        <p><strong>Ideais:</strong> {{ character.ideals or '-' }}</p>
+        <p><strong>Vínculos:</strong> {{ character.bonds or '-' }}</p>
+        <p><strong>Falhas:</strong> {{ character.flaws or '-' }}</p>
+    </div>
+</div>
+{% endblock %}

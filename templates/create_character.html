@@ -1,0 +1,499 @@
+{% extends "base.html" %}
+{% block title %}{% if character %}Editar{% else %}Criar{% endif %} Personagem - D&D 5e{% endblock %}
+{% block content %}
+<h2>{% if character %}Editar {{ character.name }}{% else %}Criar Personagem{% endif %}</h2>
+<form method="POST" id="characterForm">
+    <h4 class="mt-3">Informações Básicas</h4>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label for="name" class="form-label">Nome do Personagem</label>
+            <input type="text" class="form-control" id="name" name="name" value="{{ character.name if character else '' }}" required>
+        </div>
+        <div class="col-md-3">
+            <label for="level" class="form-label">Nível</label>
+            <select class="form-select" id="level" name="level">
+                {% for i in [1,2,3] %}
+                <option value="{{ i }}" {% if character and character.level == i %}selected{% endif %}>{{ i }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="alignment" class="form-label">Alinhamento</label>
+            <select class="form-select" id="alignment" name="alignment">
+                {% for al in alignments %}
+                <option value="{{ al }}" {% if character and character.alignment == al %}selected{% endif %}>{{ al }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <h4 class="mt-4">Raça</h4>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label for="race" class="form-label">Raça</label>
+            <select class="form-select" id="race" name="race" onchange="updateSubraces()">
+                <option value="">Selecione...</option>
+                {% for race_name in races.keys() %}
+                <option value="{{ race_name }}" {% if character and character.race == race_name %}selected{% endif %}>{{ race_name }}</option>
+                {% endfor %}
+            </select>
+            <div id="raceDescription" class="form-text text-light mt-1"></div>
+        </div>
+        <div class="col-md-4">
+            <label for="subrace" class="form-label">Sub-raça (se houver)</label>
+            <select class="form-select" id="subrace" name="subrace" onchange="updateBonuses()">
+                <option value="">Nenhuma</option>
+            </select>
+            <div id="subraceDescription" class="form-text text-light mt-1"></div>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Bônus Raciais</label>
+            <div id="racialBonuses" class="form-text text-light">Selecione uma raça</div>
+        </div>
+    </div>
+
+    <h4 class="mt-4">Classe</h4>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label for="class_name" class="form-label">Classe</label>
+            <select class="form-select" id="class_name" name="class_name" onchange="updateSubclass()">
+                <option value="">Selecione...</option>
+                {% for class_name in classes.keys() %}
+                <option value="{{ class_name }}" {% if character and character.class_name == class_name %}selected{% endif %}>{{ class_name }}</option>
+                {% endfor %}
+            </select>
+            <div id="classDescription" class="form-text text-light mt-1"></div>
+        </div>
+        <div class="col-md-6" id="subclassContainer" style="display:none;">
+            <label for="subclass" class="form-label">Subclasse (Nível 3)</label>
+            <select class="form-select" id="subclass" name="subclass" onchange="updateSubclassDescription()">
+                <option value="">Selecione...</option>
+            </select>
+            <div id="subclassDescription" class="form-text text-light mt-1"></div>
+        </div>
+    </div>
+
+    <h4 class="mt-4">Antecedente</h4>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label for="background" class="form-label">Antecedente</label>
+            <select class="form-select" id="background" name="background" onchange="updateBackgroundDescription()">
+                <option value="">Selecione...</option>
+                {% for bg_name in backgrounds.keys() %}
+                <option value="{{ bg_name }}" {% if character and character.background == bg_name %}selected{% endif %}>{{ bg_name }}</option>
+                {% endfor %}
+            </select>
+            <div id="backgroundDescription" class="form-text text-light mt-1"></div>
+        </div>
+    </div>
+
+    <h4 class="mt-4">Atributos</h4>
+    <p class="text-muted">Distribua os valores finais dos atributos (sugestão: array padrão <strong>15, 14, 13, 12, 10, 8</strong>). Aplique os bônus raciais manualmente conforme exibido acima.</p>
+    <div class="row g-3">
+        {% set attrs = [('strength', 'Força'), ('dexterity', 'Destreza'), ('constitution', 'Constituição'), ('intelligence', 'Inteligência'), ('wisdom', 'Sabedoria'), ('charisma', 'Carisma')] %}
+        {% for attr_key, attr_name in attrs %}
+        <div class="col-md-4 mb-3">
+            <label for="{{ attr_key }}" class="form-label">{{ attr_name }}</label>
+            <input type="number" class="form-control attr-base" id="{{ attr_key }}" name="{{ attr_key }}"
+                   value="{{ character[attr_key] if character else '' }}"
+                   min="1" max="30" placeholder="Ex: 15" oninput="calculateAll()">
+            <small class="text-info">Modificador: <span id="{{ attr_key }}_mod">{{ '+' if character and character.get_modifier(character[attr_key]) >= 0 else '' }}{{ character.get_modifier(character[attr_key]) if character else '-' }}</span></small>
+        </div>
+        {% endfor %}
+    </div>
+
+    <h4 class="mt-4">Combate</h4>
+    <div class="row g-3">
+        <div class="col-md-3">
+            <label for="max_hp" class="form-label">Pontos de Vida Máximos</label>
+            <input type="number" class="form-control" id="max_hp" name="max_hp" value="{{ character.max_hp if character else '' }}" required>
+        </div>
+        <div class="col-md-3">
+            <label for="armor_class" class="form-label">Classe de Armadura</label>
+            <input type="number" class="form-control" id="armor_class" name="armor_class" value="{{ character.armor_class if character else 10 }}">
+        </div>
+        <div class="col-md-3">
+            <label for="speed" class="form-label">Deslocamento (pés)</label>
+            <input type="number" class="form-control" id="speed" name="speed" value="{{ character.speed if character else 30 }}">
+        </div>
+    </div>
+
+    <h4 class="mt-4">Perícias Proficientes</h4>
+    <div class="row" id="skillsContainer">
+        {% for skill in skills_list %}
+        <div class="col-md-4">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="skills" value="{{ skill }}" id="skill_{{ loop.index }}"
+                       {% if character and skill in character.get_skills() %}checked{% endif %}>
+                <label class="form-check-label" for="skill_{{ loop.index }}">{{ skill }}</label>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <h4 class="mt-4">Equipamento</h4>
+    <textarea class="form-control" id="equipment" name="equipment" rows="4" placeholder="Liste seus equipamentos...">{{ character.equipment if character else '' }}</textarea>
+
+    <h4 class="mt-4">Magias</h4>
+    <div class="row">
+        <div class="col-12">
+            <div id="spellsArea" class="border border-secondary rounded p-3">
+                <div class="mb-3">
+                    <input type="text" id="spellSearch" class="form-control" placeholder="Filtrar magias...">
+                </div>
+                <div id="spellsList" class="row g-2">
+                    <p class="text-muted">Selecione uma classe e nível para carregar as magias disponíveis.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Campo oculto para armazenar os nomes das magias selecionadas -->
+    <input type="hidden" name="spells" id="spellsInput" value="{{ character.spells if character else '' }}">
+
+    <!-- Script que carrega as magias e gerencia a seleção -->
+    <script>
+    let selectedSpells = new Set();
+
+    // Carrega as magias selecionadas já existentes no campo oculto (modo edição)
+    function loadPreSelected() {
+        const raw = document.getElementById('spellsInput').value.trim();
+        if (raw) {
+            raw.split('\n').forEach(s => { if (s.trim()) selectedSpells.add(s.trim()); });
+        }
+    }
+    loadPreSelected();
+
+    async function loadSpells() {
+        const classSelect = document.getElementById('class_name');
+        const levelSelect = document.getElementById('level');
+        const className = classSelect.value;
+        const level = parseInt(levelSelect.value);
+        const spellsList = document.getElementById('spellsList');
+
+        if (!className || !level) {
+            spellsList.innerHTML = '<p class="text-muted">Selecione uma classe e nível.</p>';
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/spells?class=${encodeURIComponent(className)}&level=${level}`);
+            const data = await response.json();
+            renderSpells(data.spells);
+        } catch (error) {
+            spellsList.innerHTML = '<p class="text-danger">Erro ao carregar magias.</p>';
+        }
+    }
+
+    function renderSpells(spells) {
+        const container = document.getElementById('spellsList');
+        if (spells.length === 0) {
+            container.innerHTML = '<p class="text-muted">Nenhuma magia disponível para esta classe/nível.</p>';
+            return;
+        }
+
+        let html = '';
+        spells.forEach(spell => {
+            const checked = selectedSpells.has(spell.nome) ? 'checked' : '';
+            html += `
+            <div class="col-md-6 col-lg-4 spell-item" data-name="${spell.nome}">
+                <div class="card bg-dark border-secondary mb-2">
+                    <div class="card-body p-2 text-light">
+                        <div class="form-check">
+                            <input class="form-check-input spell-check" type="checkbox" value="${spell.nome}" id="spell_${spell.nome.replace(/\s+/g, '_')}" ${checked} onchange="toggleSpell('${spell.nome}', this.checked)">
+                            <label class="form-check-label" for="spell_${spell.nome.replace(/\s+/g, '_')}">
+                                <strong>${spell.nome}</strong>
+                                <span class="badge bg-secondary">Nível ${spell.nivel === 0 ? '0 (truque)' : spell.nivel}</span>
+                                <span class="badge bg-info">${spell.escola}</span>
+                            </label>
+                        </div>
+                    <small class="d-block text-light mt-1" style="font-size: 0.85rem; line-height: 1.4;">${spell.descricao}</small>
+                    </div>
+                </div>
+            </div>`;
+        });
+        container.innerHTML = html;
+        document.getElementById('spellSearch').value = '';
+        filterSpells();
+    }
+
+    function toggleSpell(spellName, checked) {
+        if (checked) {
+            selectedSpells.add(spellName);
+        } else {
+            selectedSpells.delete(spellName);
+        }
+        updateHiddenInput();
+    }
+
+    function updateHiddenInput() {
+        document.getElementById('spellsInput').value = Array.from(selectedSpells).join('\n');
+    }
+
+    function filterSpells() {
+        const search = document.getElementById('spellSearch').value.toLowerCase();
+        document.querySelectorAll('.spell-item').forEach(item => {
+            const name = item.getAttribute('data-name').toLowerCase();
+            item.style.display = name.includes(search) ? '' : 'none';
+        });
+    }
+
+    // Event listeners
+    document.getElementById('class_name').addEventListener('change', loadSpells);
+    document.getElementById('level').addEventListener('change', loadSpells);
+    document.getElementById('spellSearch').addEventListener('input', filterSpells);
+
+    // Carrega ao iniciar, se possível
+    if (document.getElementById('class_name').value) {
+        loadSpells();
+    }
+    </script>
+
+    <h4 class="mt-4">Personalidade</h4>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label for="personality_traits" class="form-label">Traços de Personalidade</label>
+            <textarea class="form-control" id="personality_traits" name="personality_traits" rows="2">{{ character.personality_traits if character else '' }}</textarea>
+        </div>
+        <div class="col-md-6">
+            <label for="ideals" class="form-label">Ideais</label>
+            <textarea class="form-control" id="ideals" name="ideals" rows="2">{{ character.ideals if character else '' }}</textarea>
+        </div>
+        <div class="col-md-6">
+            <label for="bonds" class="form-label">Vínculos</label>
+            <textarea class="form-control" id="bonds" name="bonds" rows="2">{{ character.bonds if character else '' }}</textarea>
+        </div>
+        <div class="col-md-6">
+            <label for="flaws" class="form-label">Falhas</label>
+            <textarea class="form-control" id="flaws" name="flaws" rows="2">{{ character.flaws if character else '' }}</textarea>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary mt-4 mb-5">{% if character %}Salvar Alterações{% else %}Criar Personagem{% endif %}</button>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const racesData = {{ races | tojson }};
+const classesData = {{ classes | tojson }};
+let selectedRace = '{{ character.race if character else '' }}';
+let selectedSubrace = '{{ character.subrace if character else '' }}';
+let currentSubclass = '{{ character.subclass if character else '' }}';
+
+// ========== DESCRIÇÕES DO LIVRO DO JOGADOR ==========
+const descriptions = {
+    races: {
+        'Humano': 'Os humanos são a raça mais adaptável e ambiciosa. Vivem em comunidades variadas e são conhecidos por sua determinação e criatividade.',
+        'Elfo': 'Elfos são seres mágicos e graciosos, com uma profunda conexão com a natureza e a arte. Vivem por séculos e valorizam a liberdade.',
+        'Anão': 'Anões são robustos e orgulhosos, mestres da metalurgia e da mineração. Valorizam a tradição, a honra e a resistência.',
+        'Halfling': 'Halflings são pequenos, ágeis e sortudos. Apreciam o conforto do lar, a boa comida e as amizades, evitando grandes conflitos.',
+        'Meio-Elfo': 'Meio-elfos combinam a adaptabilidade humana com a graça élfica. São diplomáticos e frequentemente buscam seu lugar no mundo.',
+        'Meio-Orc': 'Meio-orcs carregam a força e a ferocidade de seus ancestrais orcs, mas também a determinação humana. São guerreiros formidáveis.',
+        'Draconato': 'Draconatos são orgulhosos descendentes de dragões, com escamas e sopro elemental. Valorizam a honra e a perfeição.',
+        'Gnomo': 'Gnomos são inventores entusiastas e curiosos. Pequenos e espertos, adoram descobrir segredos e criar engenhocas.',
+        'Tiefling': 'Tieflings possuem herança infernal que lhes concede traços demoníacos e habilidades mágicas. Enfrentam desconfiança, mas podem ser heróis poderosos.'
+    },
+    subraces: {
+        'Alto Elfo': 'Altos elfos são estudiosos e elegantes. Têm afinidade com a magia e recebem treinamento básico em um truque de mago.',
+        'Elfo da Floresta': 'Elfos da floresta são reclusos e velozes. Preferem as matas densas e possuem sentidos aguçados, além de grande agilidade.',
+        'Anão da Montanha': 'Anões da montanha são os mais resistentes, acostumados a ambientes hostis. Treinam com armaduras pesadas e são guerreiros natos.',
+        'Anão da Colina': 'Anões da colina são mais sociáveis e resistentes. Sua tenacidade lhes concede pontos de vida extras e sabedoria prática.',
+        'Pés Leves': 'Halflings pés-leves são furtivos e simpáticos. Podem se esconder facilmente e têm talento para o carisma.',
+        'Robusto': 'Halflings robustos são resistentes e determinados. Possuem uma constituição mais forte e são imunes a certos venenos.',
+        'Gnomo da Floresta': 'Gnomos da floresta são amigáveis e têm ligação com pequenas bestas. Conseguem se comunicar com animais e são ágeis.',
+        'Gnomo das Rochas': 'Gnomos das rochas são inventores brilhantes. Criam pequenos dispositivos mecânicos e possuem grande inteligência.'
+    },
+    classes: {
+        'Bárbaro': 'O bárbaro é um combatente feroz que usa a fúria para superar os limites físicos. Prefere armas brutais e ataca sem medo.',
+        'Bardo': 'O bardo é um artista versátil que tece magia em suas palavras e músicas. Inspira aliados e manipula inimigos com seu carisma.',
+        'Bruxo': 'O bruxo obtém poder através de um pacto com uma entidade sobrenatural. Sua magia é sombria e imprevisível.',
+        'Clérigo': 'O clérigo é um canalizador de poder divino. Cura ferimentos, protege os aliados e pune os ímpios com a força de sua fé.',
+        'Druida': 'O druida extrai magia da natureza e pode se transformar em animais. Protege o equilíbrio natural e manipula os elementos.',
+        'Feiticeiro': 'O feiticeiro possui magia inata no sangue. Sua linhagem concede poderes únicos e uma conexão instintiva com a magia.',
+        'Guerreiro': 'O guerreiro é mestre das armas e táticas de combate. Versátil e resistente, pode se especializar em diversos estilos de luta.',
+        'Ladino': 'O ladino é especialista em furtividade e ataques precisos. Explora fraquezas, desarma armadilhas e é letal nas sombras.',
+        'Mago': 'O mago estuda as artes arcanas meticulosamente. Conhece uma vasta gama de magias e pode moldar a realidade com seu conhecimento.',
+        'Monge': 'O monge canaliza energia interior para realizar proezas físicas. Usa artes marciais e se move com velocidade sobrenatural.',
+        'Paladino': 'O paladino é um campeão da justiça, unindo poder marcial e divino. Seus juramentos lhe concedem força e proteção.',
+        'Patrulheiro': 'O patrulheiro é um explorador hábil, mestre da sobrevivência e do combate à distância. Protege as fronteiras da civilização.'
+    },
+    subclasses: {
+        'Caminho do Berserker': 'Segue o caminho da fúria descontrolada, entrando em um frenesi que amplifica seus ataques.',
+        'Caminho do Guerreiro Totêmico': 'Adota espíritos animais como totens, recebendo bônus variados de acordo com o animal escolhido.',
+        'Colégio do Conhecimento': 'Busca o conhecimento universal, adquirindo perícias extras e podendo usar suas palavras para atordoar.',
+        'Colégio da Bravura': 'Valoriza a bravura em combate, inspirando aliados e tornando-se mais resistente.',
+        'O Arquifada': 'Pacto com uma entidade feérica, concedendo ilusões e controle mental.',
+        'O Corruptor': 'Pacto com um ser corruptor, espalhando doença e maldições.',
+        'O Grande Antigo': 'Pacto com uma entidade alienígena, recebendo poderes psíquicos e perturbadores.',
+        'Domínio da Vida': 'Foco em cura e preservação da vida, com magias que restauram e protegem.',
+        'Domínio da Guerra': 'Deidade da guerra concede poder marcial e magias ofensivas.',
+        'Domínio da Luz': 'Manipula luz divina para queimar inimigos e iluminar as trevas.',
+        'Círculo da Terra': 'Conecta-se com a terra, recebendo magias adicionais e recuperando espaços de magia.',
+        'Círculo da Lua': 'Especializa-se na forma selvagem, transformando-se em bestas mais poderosas.',
+        'Linhagem Dracônica': 'Sangue de dragão concede resistências, asas e poder elemental.',
+        'Magia Selvagem': 'Magia caótica que pode desencadear efeitos imprevisíveis a cada conjuração.',
+        'Campeão': 'Foco em ataques críticos aprimorados e resistência física.',
+        'Mestre de Batalha': 'Usa manobras de combate para controlar o campo de batalha.',
+        'Cavaleiro Arcano': 'Combina combate marcial com magia, protegendo aliados com escudos arcanos.',
+        'Ladrão': 'Especialista em roubo e agilidade, com escalada rápida e ataques furtivos.',
+        'Assassino': 'Infiltração e eliminação silenciosa, com venenos e golpes letais.',
+        'Trapaceiro Arcano': 'Mistura ladinagem com magia arcana, usando truques e ilusões.',
+        'Escola de Evocação': 'Especialista em magias de dano elemental, como fogo e raio.',
+        'Escola de Necromancia': 'Controla a morte e os mortos-vivos, drenando vida e criando servos.',
+        'Escola de Adivinhação': 'Enxerga o futuro, ganhando dados de premonição e visões.',
+        'Caminho da Mão Aberta': 'Artes marciais puras, com golpes que derrubam e atordoam.',
+        'Caminho das Sombras': 'Discípulo das sombras, teleportando-se e ficando invisível.',
+        'Caminho dos Quatro Elementos': 'Manipula os elementos, conjurando rajadas de ar e fogo.',
+        'Juramento de Devoção': 'Jura lealdade à justiça, protegendo os fracos e banindo o mal.',
+        'Juramento de Vingança': 'Busca punir os malfeitores a qualquer custo, com poderes de caçador.',
+        'Juramento dos Anciãos': 'Protege a luz e a vida, usando magia de proteção e cura.',
+        'Caçador': 'Especialista em eliminar ameaças específicas, com ataques múltiplos e armadilhas.',
+        'Mestre das Feras': 'Forma um vínculo com uma criatura animal, que luta ao seu lado.'
+    },
+    backgrounds: {
+        'Acólito': 'Serviu em um templo, conhecendo rituais e recebendo ajuda da instituição religiosa.',
+        'Artesão': 'Membro de uma guilda, habilidoso em criar e negociar itens, com acesso a ferramentas especiais.',
+        'Charlatão': 'Enganador nato, mestre em disfarces e falsificações, sempre com um plano de fuga.',
+        'Criminoso': 'Viveu nas sombras, perito em arrombamento e contatos no submundo.',
+        'Eremita': 'Viveu isolado, descobrindo segredos místicos e mantendo uma filosofia única.',
+        'Forasteiro': 'Criado na natureza selvagem, sobrevivente experiente com habilidades de caça e orientação.',
+        'Herói do Povo': 'Herói local acostumado a ajudar os necessitados, com abrigo e aliados simples.',
+        'Marinheiro': 'Trabalhou em navios, capaz de navegar e lutar em ambientes aquáticos.',
+        'Nobre': 'Membro da nobreza, com influência política e criados leais.',
+        'Órfão': 'Cresceu nas ruas, aprendeu a se virar e conhece os becos e esconderijos da cidade.',
+        'Sábio': 'Estudioso dedicado, com acesso a bibliotecas e conhecimento especializado.',
+        'Soldado': 'Serviu em um exército, com disciplina militar e patente entre os veteranos.'
+    }
+};
+
+// ========== FUNÇÕES DE ATUALIZAÇÃO DAS DESCRIÇÕES ==========
+function updateRaceDescription() {
+    const race = document.getElementById('race').value;
+    document.getElementById('raceDescription').textContent = descriptions.races[race] || '';
+}
+
+function updateSubraceDescription() {
+    const subrace = document.getElementById('subrace').value;
+    document.getElementById('subraceDescription').textContent = descriptions.subraces[subrace] || '';
+}
+
+function updateClassDescription() {
+    const className = document.getElementById('class_name').value;
+    document.getElementById('classDescription').textContent = descriptions.classes[className] || '';
+}
+
+function updateSubclassDescription() {
+    const subclass = document.getElementById('subclass').value;
+    document.getElementById('subclassDescription').textContent = descriptions.subclasses[subclass] || '';
+}
+
+function updateBackgroundDescription() {
+    const bg = document.getElementById('background').value;
+    document.getElementById('backgroundDescription').textContent = descriptions.backgrounds[bg] || '';
+}
+
+// ========== FUNÇÕES ORIGINAIS (COM CHAMADAS ÀS DESCRIÇÕES) ==========
+function updateSubraces() {
+    const raceSelect = document.getElementById('race');
+    const subraceSelect = document.getElementById('subrace');
+    selectedRace = raceSelect.value;
+    subraceSelect.innerHTML = '<option value="">Nenhuma</option>';
+    if (selectedRace && racesData[selectedRace]) {
+        const subraces = racesData[selectedRace].subraces || [];
+        subraces.forEach(sr => {
+            const opt = document.createElement('option');
+            opt.value = sr.name;
+            opt.textContent = sr.name;
+            if (sr.name === selectedSubrace) opt.selected = true;
+            subraceSelect.appendChild(opt);
+        });
+    }
+    updateBonuses();
+    // Atualiza as descrições
+    updateRaceDescription();
+    updateSubraceDescription();
+}
+
+function updateBonuses() {
+    const subraceSelect = document.getElementById('subrace');
+    selectedSubrace = subraceSelect.value;
+    const bonusesDiv = document.getElementById('racialBonuses');
+    let bonuses = {};
+    if (selectedRace && racesData[selectedRace]) {
+        bonuses = {...racesData[selectedRace].bonus};
+        if (selectedSubrace) {
+            const srData = racesData[selectedRace].subraces.find(sr => sr.name === selectedSubrace);
+            if (srData) {
+                for (const [key, val] of Object.entries(srData.bonus)) {
+                    bonuses[key] = (bonuses[key] || 0) + val;
+                }
+            }
+        }
+        bonusesDiv.innerHTML = Object.entries(bonuses).map(([k,v]) => `${k.toUpperCase()}: +${v}`).join(', ') || 'Nenhum';
+    } else {
+        bonusesDiv.innerHTML = 'Selecione uma raça';
+    }
+    // Descrição da sub-raça também é atualizada aqui, pois o onchange do select de sub-raca chama updateBonuses
+    updateSubraceDescription();
+}
+
+function updateSubclass() {
+    const classSelect = document.getElementById('class_name');
+    const subclassContainer = document.getElementById('subclassContainer');
+    const subclassSelect = document.getElementById('subclass');
+    const levelSelect = document.getElementById('level');
+    const className = classSelect.value;
+    const level = parseInt(levelSelect.value);
+
+    if (className && classesData[className] && classesData[className].subclasses && level >= 3) {
+        subclassContainer.style.display = 'block';
+        subclassSelect.innerHTML = '<option value="">Selecione...</option>';
+        classesData[className].subclasses.forEach(sc => {
+            const opt = document.createElement('option');
+            opt.value = sc;
+            opt.textContent = sc;
+            if (sc === currentSubclass) opt.selected = true;
+            subclassSelect.appendChild(opt);
+        });
+    } else {
+        subclassContainer.style.display = 'none';
+        subclassSelect.innerHTML = '<option value="">Selecione...</option>';
+    }
+    // Atualiza as descrições
+    updateClassDescription();
+    updateSubclassDescription();
+}
+
+function calculateAll() {
+    const attrs = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+    attrs.forEach(attr => {
+        const input = document.getElementById(attr);
+        const val = parseInt(input.value) || 0;
+        const mod = Math.floor((val - 10) / 2);
+        const modSpan = document.getElementById(attr + '_mod');
+        if (input.value) {
+            modSpan.textContent = (mod >= 0 ? '+' : '') + mod;
+        } else {
+            modSpan.textContent = '-';
+        }
+    });
+}
+
+// ========== INICIALIZAÇÃO E EVENT LISTENERS ==========
+document.addEventListener('DOMContentLoaded', function() {
+    updateSubraces();   // isso já chama updateRaceDescription, updateSubraceDescription, updateBonuses
+    updateSubclass();   // isso já chama updateClassDescription, updateSubclassDescription
+    updateBackgroundDescription(); // para mostrar a descrição correta ao carregar
+    calculateAll();
+    
+    // Os listeners inline nos selects já cuidam das chamadas, mas garantimos os extras:
+    document.getElementById('level').addEventListener('change', updateSubclass);
+    document.getElementById('race').addEventListener('change', updateSubraces);
+    document.getElementById('subrace').addEventListener('change', updateBonuses);
+    document.getElementById('class_name').addEventListener('change', updateSubclass);
+    document.getElementById('background').addEventListener('change', updateBackgroundDescription);
+    document.getElementById('subclass').addEventListener('change', updateSubclassDescription);
+});
+</script>
+{% endblock %}

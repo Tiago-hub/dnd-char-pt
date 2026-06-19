@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Painel do Mestre - D&D 5e{% endblock %}
+{% block content %}
+<h2>Painel do Mestre</h2>
+<p class="lead">Visualize todos os personagens dos jogadores.</p>
+
+{% for item in data %}
+<div class="card bg-secondary mb-4">
+    <div class="card-header">
+        <h5 class="mb-0">{{ item.user.username }}</h5>
+    </div>
+    <div class="card-body">
+        {% if item.characters %}
+        <table class="table table-dark table-striped">
+            <thead>
+                <tr>
+                    <th>Nome</th>
+                    <th>Raça</th>
+                    <th>Classe</th>
+                    <th>Nível</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for char in item.characters %}
+                <tr>
+                    <td>{{ char.name }}</td>
+                    <td>{{ char.race }}{% if char.subrace %} ({{ char.subrace }}){% endif %}</td>
+                    <td>{{ char.class_name }}</td>
+                    <td>{{ char.level }}</td>
+                    <td>
+                        <a href="{{ url_for('view_character', id=char.id) }}" class="btn btn-info btn-sm">Ver</a>
+                        <a href="{{ url_for('edit_character', id=char.id) }}" class="btn btn-warning btn-sm">Editar</a>
+                        <a href="{{ url_for('character_pdf', id=char.id) }}" class="btn btn-primary btn-sm" target="_blank">PDF</a>
+                        <form action="{{ url_for('delete_character', id=char.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir permanentemente {{ char.name }}?');">
+                            <button class="btn btn-danger btn-sm">Excluir</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>Nenhum personagem criado.</p>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+
+{% if not data %}
+<p>Nenhum jogador cadastrado além do DM.</p>
+{% endif %}
+{% endblock %}
